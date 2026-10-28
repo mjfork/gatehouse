@@ -239,6 +239,7 @@ preflight() {
   [ "$HX" = 1 ] && need herdr "hx opens Spaces and wakes panes in herdr; use --no-hx for trk alone"
   [ "$TRK" = 0 ] && need herdr "the needs-you queue lives in herdr"
   [ "$PLUGINS_ON" = 1 ] && need claude "the workbench plugins install into Claude Code; use --no-plugins to skip"
+  [ "$PLUGINS_ON" = 1 ] && need jq "the needs-you queue and cockpit read JSON with it (macOS: brew install jq)"
   if [ "$TRK" = 1 ] && ! has_python312; then
     local hint="install one and put it on PATH"
     [ "$OS" = Darwin ] && hint="macOS's own python3 is $(python3 -c 'import platform; print(platform.python_version())' 2>/dev/null); run: brew install python@3.12"
@@ -528,6 +529,7 @@ verify() {
   done
   if [ "$HX" = 1 ] || [ "$TRK" = 0 ]; then
     if command -v herdr >/dev/null 2>&1; then check 0 "herdr on PATH"; else check 1 "herdr on PATH"; fi
+    if command -v jq >/dev/null 2>&1; then check 0 "jq on PATH"; else check 1 "jq on PATH" "the needs-you queue needs it"; fi
   fi
   if [ "$HX" = 1 ]; then
     if [ "$OS" = Darwin ]; then

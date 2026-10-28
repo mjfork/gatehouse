@@ -4,58 +4,160 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**Bring in the work. A fleet of token-efficient agents drives it to done. You see only the
-decisions that need you.**
+**Run many Claude Code agents at once, and see only the decisions that need you.**
+
+Start with the plugins: one queue for every agent's questions, and a fleet that builds your
+tickets in parallel. Add the tracker when you want "done" to mean proven.
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash            # the plugins
-curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash -s -- --full  # the full fleet
+curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash
 ```
 
-Linux and macOS · needs [herdr](https://herdr.dev) and [Claude Code](https://claude.com/claude-code);
-the full fleet also needs [uv](https://docs.astral.sh/uv/) and Python 3.12+ ·
-[choose a level](#choose-a-level) · [what gets installed where](#what-gets-installed-and-where)
+Linux and macOS · needs [herdr](https://herdr.dev), [Claude Code](https://claude.com/claude-code)
+and `jq` · [two levels](#the-solution) · [prerequisites](#prerequisites) ·
+[what gets installed where](#what-gets-installed-and-where)
 
 </div>
 
 <!-- screenshot: docs/images/overview.png
-     A herdr window mid-run: driver pane, three worker panes, the needs-you list on the left
-     (highlight it), and one footer (highlight ⚑ and the cache timer). -->
+     A herdr window mid-run: an orchestrator pane, three worker panes, and one footer
+     (highlight ⚑ and the cache timer). -->
 
-## The idea
+## The problem
 
-Work is defined somewhere else: an upstream ticket in JIRA or Azure DevOps, a GitHub issue, a doc,
-or an idea in your head. gatehouse takes it from there:
+You run several Claude Code sessions side by side. Then:
 
-1. **Bring it in.** One command reads the ticket or your description and charts it with you: the
-   problem, what "done" looks like as checkable statements, the open decisions, and the projects.
-2. **Build the tree.** Projects get specs, specs get tickets, and tickets get dependencies, all
-   sized so one agent session can do each piece.
-3. **Turn the fleet loose.** A driver session runs the program. It starts worker sessions, gives
-   each the cheapest model that will pass first time, keeps every slot busy, and checks every
-   result.
-4. **Decide, don't babysit.** When anything needs a person, it reaches you in one queue, sorted
-   by how much work it holds up. Answer it, and the agent that asked carries on.
+- **You become the poller.** One session is waiting on a question in a pane you aren't
+  watching. You find out twenty minutes later, by clicking through tabs.
+- **Parallel work is hand work.** Splitting a spec across sessions, giving each a worktree,
+  feeding tickets one at a time and merging the results is a job in itself.
+- **"Done" is a claim.** An agent says it's finished. Whether the tests passed, at which commit,
+  and whether anyone independent looked, is up to you to check.
+- **Tokens leak.** Sessions run on the most expensive model, carry every earlier ticket in their
+  context, and re-read a cold cache at full price.
 
-Nothing moves to "done" on an agent's say-so. Stage gates need the evidence on record first: the
-PR, a passing test run, an independent review.
+## The solution
 
-### Why use gatehouse?
+gatehouse is two levels. Take the first, and add the second when you want it.
 
-| | What you get |
+| | **Level 1: the plugins** (the default) | **Level 2: full** (`--full`) |
+|---|---|---|
+| **Questions** | Every session that needs you shows as `⚑ N` in every footer. `/needs-me` jumps to the next one. You answer in its pane | Questions become tracked items, sorted by how much work each holds up, shown in herdr's sidebar, and routed back to the session that asked |
+| **Building** | `/cockpit:implement-with-herdr <spec>` builds a spec's tickets in parallel workers, each in its own worktree, on the cheapest model that can do it, with the skill stack you already use | A driver takes a program from a JIRA link or a sentence to verified: it charts it, gets each project specced and accepted, and runs the workers |
+| **"Done"** | Every ticket merged, tests green, one final review | Stage gates refuse to move a ticket until the PR, a passing test run and an independent review are on record. Risky changes wait for your approval, with a written brief |
+| **Seeing it** | Footers show cache time left, what fills each context, and your heaviest sessions | Plus a page per program and the needs-you list in herdr's sidebar |
+| **Adds** | the [workbench](https://github.com/mjfork/workbench) plugins | the [trk](https://github.com/mjfork/trk) tracker and the [hx](https://github.com/mjfork/hx) router, plus uv and Python 3.12 |
+
+## Level 1: the plugins
+
+### Quick example
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash
+```
+
+Restart Claude Code and open a session in herdr. Its footer shows `cache` and `⚑`. Then:
+
+```
+# 1. Work as you do now, in as many sessions as you like. When one needs you,
+#    ⚑ 1 appears in every footer. Jump to it:
+/needs-me
+
+# 2. Have a feature to build? Break it down with your own skills, for example
+/mattpocock-skills:to-spec
+/mattpocock-skills:to-tickets
+
+# 3. Then build it in parallel:
+/cockpit:implement-with-herdr docs/specs/billing.md
+
+# 4. Or with a different stack, for this run only:
+/cockpit:implement-with-herdr docs/specs/billing.md using superpowers
+```
+
+`implement-with-herdr` makes this session the orchestrator. It reads the tickets and their
+dependencies once, gives each ticket the cheapest model that can do it, and groups the tickets
+into lanes that can run at the same time. Each lane gets a worker in its own herdr tab and
+worktree. Workers get one ticket at a time and start each from a cleared context. A worker's
+questions go to the orchestrator first and reach your `⚑` only when the spec and tickets can't
+answer them. Each lane merges as soon as it's done. One review runs over the whole branch at the
+end, and you get a table of every ticket with what it cost.
+
+### Your skill stack
+
+Workers build with the stack you already use. cockpit knows these, and reads the installed skill's
+own instructions every run, so a new version doesn't break it:
+
+| Stack | Workers build with |
 |---|---|
-| **One queue for your decisions** | Every question from every agent lands in the needs-you list on herdr's left and as `⚑ N` in every footer. No pane-hunting. |
-| **"Done" means proven** | Tickets can't move from built to merged to verified until the evidence is recorded. |
-| **Your answer wakes the agent** | It gets a one-line note and continues. Nothing ever types over you: the note waits until the pane is idle and its input box is empty. |
-| **Work keeps moving around you** | An open question blocks only the work that depends on it. Everything else carries on. |
-| **Token-efficient by design** | Each job gets the cheapest model that will pass, workers compact early and start fresh between tickets, and timers keep the prompt cache warm. [More below.](#token-efficiency) |
-| **You can see each session** | Footers show cache time left, what fills the context, and which sessions are heaviest. |
+| [Matt Pocock's skills](https://github.com/mattpocock/skills) | `/mattpocock-skills:implement` |
+| [superpowers](https://github.com/obra/superpowers) | `/superpowers:subagent-driven-development` |
+| [agent-skills](https://github.com/addyosmani/agent-skills) | `/agent-skills:build` |
+| [Compound Engineering](https://github.com/EveryInc/compound-engineering-plugin) | `/compound-engineering:ce-work` |
+| [GSD](https://github.com/open-gsd/gsd-core) | `/gsd-execute-phase` |
+| [Spec Kit](https://github.com/github/spec-kit) | `/speckit-implement` |
+| [BMAD](https://github.com/bmad-code-org/BMAD-METHOD) | `/bmad-build` |
+| none | Claude Code's own steps: failing tests for each criterion, make them pass, run the suite |
 
-## How you use it
+Which stack cockpit uses, first match wins:
+1. a stack named in the prompt (`using superpowers`);
+2. the stack the tickets came from (a superpowers plan is built with superpowers);
+3. the default in `/config` (cockpit's `stack`). The installer sets it to `auto`, which means the
+   first installed of Matt Pocock's skills and superpowers;
+4. Claude Code's own steps.
 
-This is the full fleet (`--full`). With the plugins alone, break the work into a spec and tickets
-with your own skills, then run `/cockpit:implement-with-herdr <spec>`; questions still reach you as
-`⚑ N`.
+A stack named in the prompt that isn't installed is reported, not quietly replaced.
+
+### What you'll see
+
+<!-- screenshot: docs/images/footer.png
+     One session's footer, cropped tight. Highlight and label each part:
+     cache 42m (cache-timer) · ⚑ 2 (herdr-jump) · heaviest sessions with their cache left
+     (ctx-heavy) · the context bar (ctx-bar) · async (turn-mode). -->
+
+<!-- screenshot: docs/images/ask.png
+     A session ending its turn with a "⚑ Needs you" block: the question, numbered options,
+     "Reply with". Highlight the Reply with line. -->
+
+| Where | What it shows | From |
+|---|---|---|
+| **Footer: `cache 42m`** | Time until this session's prompt cache expires | cache-timer |
+| **Footer: `⚑ 2`** | How many sessions are waiting on you. Click to go there | herdr-jump |
+| **Footer: the session list** | Your heaviest sessions anywhere in herdr, each with its cache time left. Click to go | ctx-heavy |
+| **Footer: the bar** | What fills this session's context, colored by source (file reads, shell output, subagents…) | ctx-bar |
+| **Footer: `async`** | How this session ends its turns: a summary and a clear ask (async), or just stopping (real-time). Click to switch | turn-mode |
+| **The end of a turn** | When a session needs you, a `⚑ Needs you` block: one question, numbered options and the exact reply to type. Answers can be a word | turn-mode |
+
+### Shortcuts
+
+| Command | Does |
+|---|---|
+| `/needs-me` | Jump to the next session waiting on you |
+| `/needs-me-list` | The whole needs-you list: pick one, or dismiss one |
+| `/jump` | A picker of every herdr pane; type to filter |
+| `/jump <pane-id \| workspace \| words>` | Straight to a pane (`w8N:p2`), a workspace, or the one whose title matches |
+| `/jump-back` | Back to where you just were |
+| `/ctxbar` | What's filling this context, with the biggest chunks |
+| `/lets-compact <what's next>` | Writes the best `/compact` (or `/clear`) for what you'll do next |
+| `/cockpit:implement-with-herdr <spec> [using <stack>]` | Build a spec's tickets in parallel workers, at the lowest cost |
+| `/cockpit:orchestrate` | The rules for splitting any implementation into parallel lanes, one worktree and tab each |
+
+The footer is clickable too: `⚑ N` opens the list, any pane id goes to that pane, and the
+turn-mode label switches modes.
+
+**Optional: review an agent's PR with `vet`.** `vet` maps a PR by the decisions it made, fixes
+what it finds and confirms before merge. It's a separate plugin from the same marketplace:
+`claude plugin install vet@mjfork`, then `/vet:map`, `/vet:address` and `/vet:verify`, or
+`/cockpit:vet-with-herdr <pr> <pr>…` for several at once.
+
+## Level 2: full
+
+```bash
+curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash -s -- --full
+```
+
+This adds the tracker (trk) and the router (hx). Everything in level 1 stays.
+
+### Quick example
 
 **1. Open a workspace in herdr for the work.**
 
@@ -78,16 +180,15 @@ decisions still open, and the projects. It ends by naming the program's id.
 
 This session becomes the program's **driver**. It resolves decisions, gets each project specced
 and reviewed, starts a worker session for each ticket in its own worktree, watches them, and keeps
-going until every line of the destination is checked off. It surfaces only what a person must
-decide.
+going until every line of the destination is checked off.
 
-**4. Answer what reaches you.** When `⚑ 1` appears, run `/needs-me` (or click it) to jump to the
-session that's waiting, and answer it there. Answers can be a word: most questions end with
-numbered options and an exact "Reply with" line.
+**4. Answer what reaches you.** Questions land in herdr's sidebar and as `⚑ N`, most urgent first.
+Answer in the asking session, and the router wakes it with a one-line note once its pane is idle
+and its input box is empty, so it never types over you.
 
 That's the whole loop. You never call the tracker or the router yourself: the sessions do.
 
-## How work moves
+### How work moves
 
 Everything the fleet does is an item in the tracker, and each kind of item has its own path to
 "done". You can follow any of them on the program's page or by asking the driver.
@@ -95,10 +196,10 @@ Everything the fleet does is an item in the tracker, and each kind of item has i
 | Item | What it is | How it gets to done |
 |---|---|---|
 | **Program** | The work you brought in: a destination written as checkable statements, plus notes and open questions | Closes only when every child is closed and each destination line has proof: a passing release run, or your own sign-off on lines that name you |
-| **Project** | One piece of the program, with a spec: problem, solution, user stories, decisions, testing, out of scope | Its spec must be **accepted by a session that didn't write it**; then its tickets are cut, built, and closed |
-| **Ticket** | One agent session's worth of work, with acceptance criteria and dependencies | Moves through five gates (below) |
-| **Decision** | A question to settle before work can go on: research, a prototype, or a grilling | Closes with a written resolution, which later work cites |
-| **Question for you** | An *ask*: one question, a recommendation, and numbered options | Blocks exactly the work that waits on it until you answer or it's withdrawn |
+| **Project** | One slice of the program you could see working, with a spec: problem, solution, user stories, decisions, testing, out of scope | Its spec must be **accepted by a session that didn't write it**; then its tickets are cut, built and closed |
+| **Ticket** | One agent session's worth of work, with acceptance criteria and dependencies. It sits under a project, or straight under the program when it is its own spec | Moves through five gates (below) |
+| **Decision** | A question to settle: research, a prototype or a grilling | Closes with a written resolution, which later work cites |
+| **Question for you** | An *ask*: one question, a recommendation and numbered options | Blocks the item it's under until you answer or it's withdrawn |
 | **Findings ticket** | Work whose result is findings, not code: an audit, a review, a diagnosis | framed → specd → reviewed → verified, with the findings checked by someone else |
 
 ### A ticket's five gates
@@ -143,146 +244,148 @@ that file, and the rating decides how much review it needs:
 
 A RED change reaches you with a nine-part brief instead of a diff: the decision, what changes and
 why, why it's RED, the impact if it's wrong, the evidence, the rollback, the criteria to approve
-or hold, where to look, and a recommendation. Your review goes where it matters, and GREEN work
-never waits on you. A change to the `.trk/blast-radius` file itself is always RED.
+or hold, where to look, and a recommendation. A change to the `.trk/blast-radius` file itself is
+always RED.
 
 **Keep RED small.** Every RED change waits for you, so a wide RED map fills your queue and slows
 the whole fleet. Mark RED only what you would truly want to approve yourself: schema and
 migrations, auth and secrets, money, and the map itself. Make the code that's merely important
 YELLOW, so an independent audit covers it without you. Files the map doesn't name are GREEN.
 
-## What you'll see
+### What level 2 adds to what you see
 
 <!-- screenshot: docs/images/needs-you.png
      herdr's left sidebar with the needs-you list: three panes waiting, sorted by urgency.
      Highlight the list and the top row. -->
 
-<!-- screenshot: docs/images/footer.png
-     One session's footer, cropped tight. Highlight and label each part:
-     cache 42m (cache-timer) · ⚑ 2 (herdr-jump) · heaviest sessions with their cache left
-     (ctx-heavy) · the context bar (ctx-bar) · async (turn-mode). -->
-
 <!-- screenshot: docs/images/driver.png
      The driver pane mid-cycle: its status of workers and items, next to two worker panes.
      Highlight the worker names, which match the items they hold. -->
 
-<!-- screenshot: docs/images/ask.png
-     A session ending its turn with a "⚑ Needs you" block: the question, numbered options,
-     "Reply with". Highlight the Reply with line. -->
-
-| Where | What it shows | From |
-|---|---|---|
-| **herdr's left sidebar** | The needs-you list: every pane waiting on you, most urgent first | hx + herdr-jump |
-| **Footer: `cache 42m`** | Time until this session's prompt cache expires | cache-timer |
-| **Footer: `⚑ 2`** | How many sessions are waiting on you. Click to go there | herdr-jump |
-| **Footer: the session list** | Your heaviest sessions anywhere in herdr, each with its cache time left. Click to go | ctx-heavy |
-| **Footer: the bar** | What fills this session's context, colored by source (file reads, shell output, subagents…) | ctx-bar |
-| **Footer: `async`** | How this session ends its turns: with a summary and a clear ask (async), or just stopping (real-time). Click to switch | turn-mode |
-
-## Shortcuts
-
-Type these in any Claude Code session:
+| Where | What it shows |
+|---|---|
+| **herdr's left sidebar** | The needs-you list: every pane waiting on you, most urgent first, ranked by how much work each question holds up |
+| **The driver's pane** | Each worker, the item it holds, and what moved since the last cycle |
 
 | Command | Does |
 |---|---|
-| `/needs-me` | Jump to the next session waiting on you |
-| `/needs-me-list` | The whole needs-you list: pick one, or dismiss one |
-| `/jump` | A picker of every herdr pane; type to filter |
-| `/jump <pane-id \| workspace \| words>` | Straight to a pane (`w8N:p2`), a workspace, or the one whose title matches |
-| `/jump-back` | Back to where you just were |
-| `/ctxbar` | What's filling this context, with the biggest chunks |
-| `/lets-compact <what's next>` | Writes the best `/compact` (or `/clear`) for what you'll do next |
 | `/trk-create-program <link or text>` | Bring work in and chart it |
 | `/trk-drive-program <id>` | Drive a program to done |
-| `/cockpit:implement-with-herdr <spec>` | Build an existing spec's tickets in parallel workers, at the lowest cost |
-| `/vet:map` · `/vet:address` · `/vet:verify` | Review an agent's PR by its decisions, fix what it found, and confirm before merge |
-
-The footer is clickable too: `⚑ N` opens the list, any pane id goes to that pane, and the
-turn-mode label switches modes.
 
 ## Token efficiency
 
-Running a fleet is cheap only if every session is. gatehouse builds that in:
+Running a fleet is cheap only if every session is.
 
-- **The cheapest model that will pass first time.** The driver routes each job:
-  - Haiku at low effort for searches, summaries and CI watching.
-  - Sonnet at medium for building an agreed ticket, writing specs and audits.
-  - Opus for framing, design and hard debugging.
-- **Workers compact early.** Workers start with auto-compact at 250k tokens instead of near the
-  1M limit, so each turn re-sends less context.
-- **Fresh workers between tickets.** A worker is cleared, or a new one started, for the next
-  ticket, so nothing carries one ticket's context into the next.
+**Both levels:**
+- **The cheapest model that will pass first time.** Haiku at low effort for config, renames and
+  boilerplate; Sonnet at medium for a normal feature or fix; Opus at medium only for design
+  judgment, concurrency, security, migrations and bugs of unknown cause. Higher effort costs more
+  for no better result, so nothing starts above medium.
+- **Fresh workers between tickets.** A worker is cleared before its next ticket, so no ticket
+  carries another's context. Clearing is free; compacting re-reads everything.
+- **Workers compact early.** Workers start with auto-compact far below the window limit, so each
+  turn re-sends less context.
+- **A guard on expired caches.** cache-timer shows a confirm card before a prompt re-sends an
+  expired cache at full price, and can write a handoff note just before a big session's cache
+  expires.
+- **See where tokens go.** ctx-bar shows what fills a context; ctx-heavy shows which sessions are
+  heaviest and how long each one's cache has left. implement-with-herdr reports what each ticket
+  cost.
+
+**Level 2 adds:**
 - **Timers that respect the cache.** The prompt cache lives 60 minutes. The driver's cycles run at
   50 minutes or less, so they stay warm, or 4 hours or more. A cold cycle re-reads the whole
   context at full price: about $1.70 at 300k tokens.
-- **Idle when only you block.** When every open path waits on a person, the driver stops its cycle
-  and sets one long fallback, instead of spending tokens on checking.
-- **A guard on expired caches.** cache-timer shows a confirm card before a prompt re-sends an
-  expired cache at full price. It can also write a handoff note just before a big session's cache
-  expires, so you resume from the note instead of re-reading everything.
-- **See where tokens go.** ctx-bar shows what fills a context, and ctx-heavy shows which sessions
-  are heaviest and how long each one's cache has left.
-- **No model in the plumbing.** Routing questions and answers runs no model and never polls.
+- **Idle when only you block.** When every open path waits on a person, the driver stops cycling
+  and sets one long fallback timer.
+- **No model in the plumbing.** The router runs no model and never polls: it wakes when the
+  tracker's change feed moves.
+
+## Design philosophy
+
+1. **Start small, add on.** The plugins are useful on day one with the sessions and skills you
+   already have. The tracker adds rigor when you want it, not before.
+2. **Your skills, not ours.** gatehouse decides how work runs in parallel and how questions reach
+   you. Your skill stack still does the work.
+3. **Interrupt the person, never the typing.** Questions reach you, and answers reach agents.
+   Nothing is typed into a pane you're using.
+4. **Spend tokens on work, not on watching.** The cheapest model per job, early compaction, a warm
+   cache and no model in the plumbing.
+5. **Evidence over trust.** At level 2, an agent saying it's finished is a claim; a passing test
+   tied to a commit is evidence. The gates read the evidence.
+6. **One set, tested together.** The tools are pinned to commits that passed together, and you
+   upgrade them as a set.
+
+## How it compares
+
+| | gatehouse level 1 | gatehouse level 2 | herdr alone | An issue tracker (GitHub Issues, Linear) |
+|---|---|---|---|---|
+| Runs many agent sessions side by side | ✅ via herdr | ✅ via herdr | ✅ | ❌ |
+| Tells you which session is waiting on you | ✅ `⚑ N` | ✅ sorted by urgency | ⚠️ pane status only | ❌ |
+| Builds a spec's tickets in parallel workers | ✅ | ✅ | ❌ | ❌ |
+| Works with your skill stack | ✅ | ✅ | ✅ | n/a |
+| Breaks outside work into a tree agents can work | ❌ your skills do it | ✅ | ❌ | ⚠️ by hand |
+| Gates that need evidence before "done" | ❌ | ✅ | ❌ | ❌ |
+| An answer wakes the asking session | ❌ you answer in its pane | ✅ | ❌ | ❌ |
+| Needs | herdr, Claude Code, jq | plus uv and Python 3.12 | herdr | a hosted account |
+
+**Use gatehouse when** you have more work than one session can carry, and you want to spend your
+attention on decisions, not on supervision.
+
+**It's not the best fit when** you run one session at a time, you don't use herdr, or your team
+needs a shared hosted tracker (level 2's tracker is one SQLite file per machine).
 
 ## Install
 
-### Choose a level
+### Prerequisites
 
-The one-liner installs the first level. Add `--full` for the second.
-
-| Level | What you get | What it needs | Install |
+| Needs | For | Check | Get it |
 |---|---|---|---|
-| **Plugins** (the default) | `⚑ N` in every footer when a session needs you and `/needs-me` to jump to it; the footer instruments (cache time left, what fills the context, your heaviest sessions); and cockpit, which takes a spec you've broken into tickets and builds it with an orchestrator and parallel workers, each in its own worktree. You answer in the pane. | git, python3, herdr, Claude Code | the one-liner as it is |
-| **Full** | Everything above, plus the tracker and the router: programs, stage gates, independent review, merging by risk, and questions sorted by how much work each holds up and routed back to the agent that asked | everything in the table below | add `-s -- --full` after `bash` |
+| git | both levels | `git --version` | preinstalled on most systems |
+| python3 (any) | both levels: reads `versions.toml` | `python3 --version` | preinstalled on macOS and most Linux |
+| herdr | both levels | `herdr --version` | [herdr.dev](https://herdr.dev) |
+| Claude Code, logged in | both levels | `claude --version` | [claude.com/claude-code](https://claude.com/claude-code) |
+| jq | both levels: the needs-you queue | `jq --version` | `brew install jq`, or your package manager |
+| Python 3.12 or newer, on PATH | level 2 | `python3.12 --version` | macOS: `brew install python@3.12` (the system `python3` is 3.9) |
+| uv | level 2 | `uv --version` | `brew install uv`, or [docs.astral.sh/uv](https://docs.astral.sh/uv/) |
+| GitHub CLI, logged in | level 2, for repos on GitHub | `gh auth status` | `brew install gh`, then `gh auth login` |
 
-Start with the plugins: run sessions as you do now, and stop hunting for the one that's waiting.
-When you want gates and programs, run the installer again with `--full`. Updates keep the level
-you chose.
+On a Mac: `brew install jq` for level 1, or `brew install jq uv python@3.12 gh` and `gh auth login`
+for level 2, plus herdr and Claude Code.
 
-Workers build with the skill stack you already use (Matt Pocock's skills, superpowers,
-agent-skills, compound-engineering, GSD, spec-kit or BMAD). By default cockpit picks the first
-installed of Matt Pocock's skills and superpowers, else Claude Code's own steps. Name another for
-one run (`/cockpit:implement-with-herdr <spec> using superpowers`), or change the default in
-`/config`.
-
-**Prerequisites** (for Full; the plugins need only git, python3, herdr and Claude Code):
-
-| Needs | Check | Get it |
-|---|---|---|
-| git | `git --version` | preinstalled on most systems |
-| Python 3.12 or newer, on PATH | `python3.12 --version` | macOS: `brew install python@3.12` (the system `python3` is 3.9) |
-| uv | `uv --version` | `brew install uv`, or [docs.astral.sh/uv](https://docs.astral.sh/uv/) |
-| herdr | `herdr --version` | [herdr.dev](https://herdr.dev) |
-| Claude Code, logged in | `claude --version` | [claude.com/claude-code](https://claude.com/claude-code) |
-| GitHub CLI, logged in, for repos on GitHub | `gh auth status` | `brew install gh`, then `gh auth login`. Workers open PRs and read CI with it |
-
-On a Mac: `brew install uv python@3.12 gh`, then herdr and Claude Code, and `gh auth login`.
-
-**Install:**
+### Install
 
 ```bash
+# Level 1: the plugins
 curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash
+
+# Level 2: full
+curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash -s -- --full
+
+# See every step first, changing nothing
+curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash -s -- --dry-run
 ```
 
-To see every step first without changing anything, add `-s -- --dry-run` after `bash`. The
-installer clones itself into `~/.local/share/gatehouse/gatehouse` and runs from there. If you'd
-rather read it before running it:
+The installer clones itself into `~/.local/share/gatehouse/gatehouse` and runs from there. To read
+it before running it:
 
 ```bash
 git clone https://github.com/mjfork/gatehouse ~/.local/share/gatehouse/gatehouse
 ~/.local/share/gatehouse/gatehouse/install.sh --dry-run
-~/.local/share/gatehouse/gatehouse/install.sh
+~/.local/share/gatehouse/gatehouse/install.sh            # add --full for level 2
 ```
 
-With `--full` it asks one question: may sessions run `trk` without a permission prompt? Say yes. Sessions run
-trk constantly, and without the rule Claude Code asks you about every call. Yes adds
-`Bash(trk *)` to `~/.claude/settings.json`, which covers trk and nothing else. With no terminal to
-ask on, it leaves the rule out and says how to add it.
+Level 1 asks nothing. Level 2 asks one question: may sessions run `trk` without a permission
+prompt? Say yes. Sessions run trk constantly, and without the rule Claude Code asks you about every
+call. Yes adds `Bash(trk *)` to `~/.claude/settings.json`, which covers trk and nothing else.
+`--allow-trk` answers yes up front; with no terminal to ask on, it leaves the rule out and says how
+to add it.
 
 It ends with a summary box: each part as installed, updated, current or skipped, then what to do
-next, where the clones and the log are, and how to uninstall. You can run it again at any time,
-and it skips anything already at its pin. If `~/.local/bin` isn't on your PATH, add `--easy-mode`
-and it adds it to `~/.zshrc` and `~/.bashrc` for you.
+next, where the clones and the log are, and how to uninstall. Run it again at any time: it skips
+anything already at its pin.
+
+**Moving up:** run the installer again with `--full`. Updates keep the level you chose.
 
 **Check it worked:**
 
@@ -290,60 +393,55 @@ and it adds it to `~/.zshrc` and `~/.bashrc` for you.
 ~/.local/share/gatehouse/gatehouse/install.sh --verify
 ```
 
-This checks Python, trk and hx at their pins, herdr, the background service, the plugins, `gh`, and
-your PATH, and changes nothing. If you need help, paste its output. Then restart Claude Code, open
-a session in herdr, and look for the footer with `cache` and `⚑`. Type `/trk-` to see the program
-commands.
+This checks what your level needs (herdr, jq and the plugins; at level 2 also Python, trk and hx
+at their pins, the router's service, `gh` and your PATH) and changes nothing. If you need help,
+paste its output. Then restart Claude Code, open a session in herdr, and look for the footer with
+`cache` and `⚑`.
 
 **On Windows**, use WSL2 (untested). herdr and the installers are bash and Unix.
 
 ### What gets installed, and where
 
-Everything goes under your home folder. Nothing needs `sudo`.
+Everything goes under your home folder. Nothing needs `sudo`. Level 1 installs the lines marked
+**1**; level 2 adds the rest.
 
 ```
-~/.local/share/gatehouse/                the clones, checked out at the pins in versions.toml
-├── gatehouse/                           this repo, and the installer
-├── trk/                                 the tracker ┐ keep these: Claude Code's hooks
-├── hx/                                  the router  ┘ run scripts from them
-└── workbench/                           the plugins (Claude Code installs from here)
+~/.local/share/gatehouse/                   the clones, checked out at the pins in versions.toml
+├── gatehouse/                          1   this repo, and the installer
+├── workbench/                          1   the plugins (Claude Code installs from here)
+├── trk/                                    the tracker ┐ keep these: Claude Code's hooks
+└── hx/                                     the router  ┘ run scripts from them
+
+~/.claude/plugins/                      1   the mjfork marketplace (→ the workbench clone) and
+                                            cockpit, ctx-bar, ctx-heavy, cache-timer, herdr-jump,
+                                            turn-mode; cockpit's build stack set to auto
+~/.local/state/gatehouse/               1   the level, the commit each part is at, install.lock,
+                                            and install-<time>.log for every run
+~/.herdr-queue/, ~/.claude/ctx/         1   the plugins' small state files
 
 ~/.local/bin/
-├── trk, hx                              commands, installed by uv (the sessions use them)
-└── claude-worker                        how worker sessions start: Claude Code with early
-                                         auto-compact (Linux also gets launch-guard.sh)
-~/.local/share/uv/tools/{trk,hx}/        their Python environments, managed by uv
-
-~/.claude/
-├── skills/trk, trk-create-program,
-│   trk-drive-program, hx-work           what teaches sessions the tracker and the program loop
-├── settings.json                        hooks added: SessionStart, UserPromptSubmit and
-│                                        PostToolUse (keep claims alive, warn on a stale
-│                                        checkout); Linux also gets a memory guard on Bash;
-│                                        Bash(trk *) in permissions.allow, if you said yes
-└── plugins/                             the mjfork marketplace (→ the workbench clone) and cockpit,
-                                         ctx-bar, cache-timer, herdr-jump, turn-mode
-
-~/.config/hx/config.toml                 the router's settings (a starter, only if none exists)
-~/.config/herdr/config.toml              three keys changed so herdr shows the needs-you list,
-                                         with a config.toml.bak-hx-* backup beside it (skip with
-                                         install.sh -- --no-sidebar); the hx herdr plugin is
-                                         linked
+├── trk, hx                                 commands, installed by uv (the sessions use them)
+└── claude-worker                           how worker sessions start: Claude Code with early
+                                            auto-compact (Linux also gets launch-guard.sh)
+~/.local/share/uv/tools/{trk,hx}/           their Python environments, managed by uv
+~/.claude/skills/trk, trk-create-program,
+  trk-drive-program, hx-work                what teaches sessions the tracker and the program loop
+~/.claude/settings.json                     hooks: SessionStart, UserPromptSubmit and PostToolUse
+                                            (keep claims alive, warn on a stale checkout); Linux
+                                            also gets a memory guard on Bash; Bash(trk *) in
+                                            permissions.allow, if you said yes
+~/.config/hx/config.toml                    the router's settings (a starter, only if none exists)
+~/.config/herdr/config.toml                 three keys changed so herdr shows the needs-you list,
+                                            with a config.toml.bak-hx-* backup beside it (skip
+                                            with install.sh -- --no-sidebar)
 ~/Library/LaunchAgents/com.hx.watch.plist   the router's background service on macOS
 ~/.config/systemd/user/hx.service           …or on Linux
-
-~/.local/share/trk/                      your data: the tracker's SQLite store
-~/.local/state/hx/                       the router's inbox, logs and hold file
-~/.local/state/gatehouse/                installed (the commit each part is at), install.lock,
-                                         and install-<time>.log for every run
-~/.herdr-queue/, ~/.claude/ctx/          the plugins' small state files
+~/.local/share/trk/                         your data: the tracker's SQLite store
+~/.local/state/hx/                          the router's inbox, logs and hold file
 ```
 
-Replaced skills and scripts are backed up to `~/.local/share/{trk,hx}-skill-backups/`. The one
-background process is the router service, which uses no model and doesn't poll.
-`install.sh --uninstall` removes the commands, skills, hooks and the router service. It keeps your
-data, your config, the clones, the plugins and the install logs, and prints the commands that
-remove the plugins and the clones (`rm -rf ~/.local/share/gatehouse`).
+Level 1 runs no background process. Level 2 runs one, the router, which uses no model and doesn't
+poll. Replaced skills and scripts are backed up to `~/.local/share/{trk,hx}-skill-backups/`.
 
 ### Optional: the status line
 
@@ -357,8 +455,7 @@ session 37% (resets 4:02 PM CDT) · week 21% (resets Sat 1:22 AM CDT) · $3.42
 alex@example.com · Example Co
 ```
 
-It's a plain script, not a plugin, so the installer leaves it alone. To use it (it needs `jq`;
-on a Mac, `brew install jq`):
+It's a plain script, not a plugin, so the installer leaves it alone. To use it:
 
 ```bash
 cp ~/.local/share/gatehouse/workbench/statusline/statusline.sh ~/.claude/statusline.sh
@@ -377,26 +474,27 @@ Set `STATUSLINE_TZ` (for example `America/Chicago`) to pin the time zone. To rem
 
 | Option | Does |
 |---|---|
+| `--full` | Level 2: add the tracker and the router to the plugins. Later runs keep it; `--no-hx`, `--me`, `--allow-trk` and options after `--` imply it |
 | `--dry-run` | Print every step and change nothing |
 | `--verify` | Check an existing install and change nothing; paste its output when asking for help |
-| `--src DIR` | Where the clones go (default `~/.local/share/gatehouse`) |
-| `--me NAME` | Your name in the tracker and router, for a new store (default: your user name) |
-| `--full` | Add the tracker and the router to the plugins. Later runs keep it; `--no-hx`, `--me` and options after `--` imply it |
-| `--no-hx` | The tracker only; no herdr needed |
-| `--no-plugins` | Leave Claude Code's plugins alone |
 | `--plugins LIST` | Choose the plugins, e.g. `--plugins cache-timer,herdr-jump` |
 | `--force` | Reinstall everything, and replace installed skills that differ from the pinned copy (old copies are backed up) |
-| `--allow-trk` / `--no-allow-trk` | Answer the permission question up front: let sessions run `trk` without a prompt, or don't |
-| `--easy-mode` | Add `~/.local/bin` to PATH in `~/.zshrc` and `~/.bashrc` if it's missing |
+| `--src DIR` | Where the clones go (default `~/.local/share/gatehouse`) |
 | `--uninstall` | Remove what was installed; your clones, data and config stay |
 | `--verbose` | Show each tool installer's own output (it always goes to the log) |
 | `--quiet` | Print errors only |
 | `--no-gum` | Plain output, even when [gum](https://github.com/charmbracelet/gum) is installed |
+| **Level 2 only** | |
+| `--allow-trk` / `--no-allow-trk` | Answer the permission question up front |
+| `--me NAME` | Your name in the tracker and router, for a new store (default: your user name) |
+| `--no-hx` | The tracker without the router |
+| `--no-plugins` | Leave Claude Code's plugins alone |
+| `--easy-mode` | Add `~/.local/bin` to PATH in `~/.zshrc` and `~/.bashrc` if it's missing |
 | `-- <args>` | Pass options to the router's installer, e.g. `-- --no-sidebar` |
 
 ## Updating
 
-Run the install one-liner again:
+Run the install one-liner again, without `--full` even at level 2: updates keep your level.
 
 ```bash
 curl -fsSL "https://raw.githubusercontent.com/mjfork/gatehouse/main/install.sh?$(date +%s)" | bash
@@ -410,41 +508,26 @@ If an update changes skills, the run may stop with "Nothing was changed", becaus
 installed copy counts as different. If you didn't edit those skills yourself, rerun with
 `-s -- --force` after `bash`. The old copies are backed up either way.
 
-## Design philosophy
-
-1. **Evidence over trust.** An agent saying it's finished is a claim; a passing test tied to a
-   commit is evidence. Gates read the evidence.
-2. **A question is a work item.** Questions live in the tracker, block exactly what depends on
-   them, and have an owner and an answer on record. A question in a chat scrollback has none of
-   that.
-3. **Interrupt the person, never the typing.** Questions reach you, and answers reach agents.
-   Nothing is typed into a pane you're using.
-4. **Spend tokens on work, not on watching.** Cheapest model per job, early compaction, a warm
-   cache, and no model in the plumbing.
-5. **Plumbing, not prompts.** gatehouse works under whatever skills and prompts you already use.
-6. **One set, tested together.** The tools are pinned to commits that passed together, and you
-   upgrade them as a set.
-
-## How it compares
-
-| | gatehouse | herdr alone | An issue tracker (GitHub Issues, Linear) |
-|---|---|---|---|
-| Runs many agent sessions side by side | ✅ via herdr | ✅ | ❌ |
-| Breaks outside work into a dependency tree agents can work | ✅ | ❌ | ⚠️ by hand |
-| Starts and manages the worker sessions | ✅ the driver | ❌ | ❌ |
-| Gates that need evidence before "done" | ✅ | ❌ | ❌ |
-| Agent questions as tracked, blocking items | ✅ | ❌ | ⚠️ as comments |
-| An answer wakes the asking session | ✅ | ❌ | ❌ |
-| Model routing, early compaction and cache-aware timers | ✅ | ❌ | ❌ |
-| Setup | one installer | one install | a hosted account |
-
-**Use gatehouse when** you have more work than one session can carry, and you want to spend your
-attention on decisions, not on supervision.
-
-**It's not the best fit when** you run one session at a time, you don't use herdr, or your team
-needs a shared hosted tracker (the tracker is one SQLite file per machine).
-
 ## Architecture
+
+**Level 1** is plugins inside each Claude Code session, and herdr:
+
+```
+ ┌──────────────── herdr: workspaces, tabs, panes ────────────────┐
+ │                                                                 │
+ │  your session ──/cockpit:implement-with-herdr──▶ orchestrator   │
+ │                                                   │  one tab +  │
+ │                                                   ▼  worktree   │
+ │                                      worker w1   worker w2  …   │
+ │                                    (your stack's build skill)   │
+ │                                                                 │
+ │  every footer: cache · ⚑ N · heaviest sessions · context bar    │
+ └───────────────────────────────▲─────────────────────────────────┘
+       turn-mode: a turn that     │ herdr-jump counts them
+       needs you ends in ⚑ ──────▶ ~/.herdr-queue
+```
+
+**Level 2** adds the tracker and the router underneath:
 
 ```
             ┌──────────── you ────────────┐
@@ -463,32 +546,36 @@ needs a shared hosted tracker (the tracker is one SQLite file per machine).
                             workbench herdr-jump (⚑ N)
 ```
 
-| Part | What it does | You use it through |
-|---|---|---|
-| [trk](https://github.com/mjfork/trk) | The tracker: programs, specs, tickets, claims, stage gates, questions and evidence, in one SQLite file per machine with an append-only journal | the `/trk-…` commands; sessions run the CLI |
-| [hx](https://github.com/mjfork/hx) | The router: a background service that delivers questions and wakes the sessions that asked | nothing; it runs on its own |
-| [workbench](https://github.com/mjfork/workbench) | Claude Code plugins: the footer, the shortcuts, the parallel-build workflow and `vet` | the footer and the `/` commands |
+| Part | Level | What it does | You use it through |
+|---|---|---|---|
+| [workbench](https://github.com/mjfork/workbench) | 1 | Claude Code plugins: the footer, the needs-you queue, the shortcuts and cockpit's parallel builds | the footer and the `/` commands |
+| [trk](https://github.com/mjfork/trk) | 2 | The tracker: programs, specs, tickets, claims, stage gates, questions and evidence, in one SQLite file per machine with an append-only journal | the `/trk-…` commands; sessions run the CLI |
+| [hx](https://github.com/mjfork/hx) | 2 | The router: a background service that delivers questions and wakes the sessions that asked | nothing; it runs on its own |
 
 [docs/how-it-fits.md](docs/how-it-fits.md) covers what each part reads and writes, and the written
 contracts between them.
 
 ## Troubleshooting
 
-### `python 3.12 or newer is required`
-macOS's `python3` is 3.9. Run `brew install python@3.12`, open a new shell, and run the installer
-again. A Python that only uv manages doesn't count: the installers look on your PATH.
+### `herdr is required` / `claude is required` / `jq is required`
+Install it and make sure it's on your PATH. On a Mac, `brew install jq`.
 
-### `herdr is required` / `claude is required`
-Install it and make sure it's on your PATH.
+### No footer, or `/needs-me` doesn't appear
+Restart Claude Code so it loads the plugins, and check that `claude plugin list` shows cockpit,
+ctx-bar, ctx-heavy, cache-timer, herdr-jump and turn-mode. The footer needs a session inside herdr.
+
+### `⚑` never counts a waiting session
+The session has to end its turn with a `⚑ Needs you` block, which turn-mode asks for in async mode.
+Check the footer says `async`, not `real-time`; click it to switch.
 
 ### `… Nothing was changed. Run again with --force …`
 Your installed skills differ from the new pinned copies. After an update this is normal: the older
-installed copy counts as different. If you didn't edit those skills, rerun the one-liner with `-s -- --force` after `bash`.
-The old copies are backed up either way.
+installed copy counts as different. If you didn't edit those skills, rerun the one-liner with
+`-s -- --force` after `bash`. The old copies are backed up either way.
 
 ### `… has local changes; commit or stash them first`
-The installer won't overwrite edits in one of its clones under `~/.local/share/gatehouse`. Commit or
-stash them, or install to a fresh folder with `--src DIR`.
+The installer won't overwrite edits in one of its clones under `~/.local/share/gatehouse`. Commit
+or stash them, or install to a fresh folder with `--src DIR`.
 
 ### `another gatehouse install is running`
 Two installs can't run at once. Wait for the other one to finish. A lock left by a run that died is
@@ -501,15 +588,15 @@ Pipe the one-liner to `bash`, not `sh`.
 Every run writes a log to `~/.local/state/gatehouse/install-<time>.log`, and a failure prints its
 last 25 lines and the path. Run `install.sh --verify` too, and send both when you ask for help.
 
-### `/trk-create-program` doesn't appear, or there's no footer
-Restart Claude Code so it loads the new skills and plugins, and check that `claude plugin list`
-shows the five plugins.
+### Level 2: `python 3.12 or newer is required`
+macOS's `python3` is 3.9. Run `brew install python@3.12`, open a new shell, and run the installer
+again. A Python that only uv manages doesn't count: the installers look on your PATH.
 
-### Sessions report `trk: command not found`
-uv's tool folder isn't on your PATH. Run `uv tool update-shell`, open a new shell, and restart the
-sessions.
+### Level 2: sessions report `trk: command not found`
+uv's tool folder isn't on your PATH. Run `uv tool update-shell` (or rerun the installer with
+`--easy-mode`), open a new shell, and restart the sessions.
 
-### Questions don't reach the needs-you list
+### Level 2: questions don't reach the sidebar
 Check the router's service is running:
 - **macOS:** `launchctl print gui/$(id -u)/com.hx.watch`
 - **Linux:** `systemctl --user status hx`
@@ -524,10 +611,14 @@ pin it, run `claude plugin marketplace remove mjfork`, then the installer again.
 
 ## Limitations
 
-- **One machine.** The tracker keeps one store per machine. There's no shared server, and no team
-  view of the same tickets.
-- **herdr is required** for the fleet, the needs-you list and most of the footer.
+- **herdr is required.** The queue, the footer and the parallel workers all live in herdr.
 - **Claude Code only.** The sessions, skills, hooks and plugins are built for Claude Code.
+- **Level 1 doesn't break work down.** cockpit builds from a spec and tickets you've already made
+  with your own skills; it never writes them.
+- **Level 1 answers happen in the pane.** You jump to the session and answer there. Answering from
+  the queue and having the agent woken is level 2.
+- **One machine.** Level 2's tracker keeps one store per machine. There's no shared server, and no
+  team view of the same tickets.
 - **It reads upstream tickets; it doesn't write back to them.** `/trk-create-program` takes a JIRA
   or Azure DevOps link as input, through whatever access your session has. Status doesn't sync
   back.
@@ -537,28 +628,35 @@ pin it, run `claude plugin marketplace remove mjfork`, then the installer again.
 
 ## FAQ
 
+### Which level should I start with?
+Level 1. It needs nothing beyond herdr, Claude Code and jq, changes nothing about how you work,
+and stops you hunting for the session that's waiting. Add `--full` when you want programs, gates
+and independent review.
+
 ### Do I have to change my skills or prompts?
-No. The tracker's skills teach sessions the program loop, and everything else you use stays as it
-is.
+No. cockpit builds with the stack you already have, and level 2's skills teach sessions the
+program loop without replacing the others.
+
+### Can I use a different skill stack for one build?
+Yes: `/cockpit:implement-with-herdr <spec> using <stack>`. To change the default, set cockpit's
+`stack` in `/config`.
 
 ### Does it cost tokens when nothing is happening?
-The plumbing runs no model. When only you are blocking, the driver idles on one long fallback
-timer instead of cycling.
+No. The plugins and the router run no model. At level 2, when only you are blocking, the driver
+idles on one long fallback timer instead of cycling.
 
 ### Where does my data live?
-On your machine, in `~/.local/share/trk`. Nothing is sent anywhere.
+On your machine. Level 1 keeps small state files in `~/.herdr-queue` and `~/.claude/ctx`; level 2's
+tracker is `~/.local/share/trk`. Nothing is sent anywhere.
 
-### What happens to a worker that dies mid-ticket?
-Its claim is a lease. When the session stops renewing it, the lease lapses, and the driver gives
-the ticket to a new worker.
+### What happens to a worker that stalls mid-ticket?
+At level 1, the orchestrator waits on every worker; when one's context stops advancing, it reads
+that pane to see why. At level 2 a worker's claim is also a lease: when the session stops renewing
+it, the lease lapses, and the driver gives the ticket to a new worker.
 
 ### How many workers run at once?
-As many as the program's charter allows. The driver keeps that many busy and puts the critical
-path first.
-
-### Can I run more than one program?
-Yes: one workspace and one driver per program. A pattern that scales well is one top-level
-session over several drivers, with you answering from the top. Nothing requires this shape.
+At level 1, at most six, or three when the machine is short of memory or busy. At level 2, as many
+as the program's charter allows.
 
 ### How do I uninstall?
 Run `~/.local/share/gatehouse/gatehouse/install.sh --uninstall`. Your clones, data and config stay.

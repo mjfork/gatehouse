@@ -12,7 +12,7 @@ setup() {
   unset XDG_DATA_HOME XDG_STATE_HOME
   mkdir -p "$HOME/.local/bin" "$T/bin" "$T/repos"
   : >"$TEST_LOG"
-  for bin in herdr uv gh; do printf '#!/bin/sh\nexit 0\n' >"$T/bin/$bin"; done
+  for bin in herdr uv gh jq; do printf '#!/bin/sh\nexit 0\n' >"$T/bin/$bin"; done
   for bin in launchctl systemctl; do printf '#!/bin/sh\nexit 1\n' >"$T/bin/$bin"; done  # no watcher running
   cat >"$T/bin/claude" <<'EOF'
 #!/bin/sh
