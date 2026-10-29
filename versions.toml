@@ -13,6 +13,6 @@ commit = "ff63de95be9adb7b87bc67d6260b97fbc3dc2646"
 # Claude Code plugins, installed from the marketplace (it follows GitHub; the commit is the one
 # this set was tested with).
 repo = "https://github.com/mjfork/workbench"
-commit = "f0b47c53a65a1349d9bfbd5617eb977e92b79c20"
+commit = "72ee1fdbd0dddaa246a9023ae5aba6e0e8f0b338"
 marketplace = "mjfork"
 plugins = ["cockpit", "ctx-bar", "cache-timer", "herdr-jump", "turn-mode"]
