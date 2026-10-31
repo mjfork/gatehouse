@@ -7,7 +7,7 @@ commit = "9a3c329cdb6495e6ade62dfaf375498ab01c95c9"
 
 [hx]
 repo = "https://github.com/mjfork/hx"
-commit = "ff63de95be9adb7b87bc67d6260b97fbc3dc2646"
+commit = "c40f8a48505f1bff9ab525af1a2b93fa6e662e5e"
 
 [workbench]
 # Claude Code plugins, installed from the marketplace (it follows GitHub; the commit is the one

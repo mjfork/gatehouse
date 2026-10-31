@@ -425,11 +425,14 @@ Everything goes under your home folder. Nothing needs `sudo`. Level 1 installs t
                                             auto-compact (Linux also gets launch-guard.sh)
 ~/.local/share/uv/tools/{trk,hx}/           their Python environments, managed by uv
 ~/.claude/skills/trk, trk-create-program,
-  trk-drive-program, hx-work                what teaches sessions the tracker and the program loop
-~/.claude/settings.json                     hooks: SessionStart, UserPromptSubmit and PostToolUse
-                                            (keep claims alive, warn on a stale checkout); Linux
-                                            also gets a memory guard on Bash; Bash(trk *) in
+  trk-drive-program                         what teaches sessions the tracker and the program loop
+~/.claude/settings.json                     trk's hooks, which keep claims alive; Bash(trk *) in
                                             permissions.allow, if you said yes
+~/.claude/plugins/ (hx@hx)                  the hx plugin, read from the hx clone: the /hx:hx-work
+                                            skill and hooks that tell a session about a hold when
+                                            prompted, warn on a stale checkout and, on Linux, guard
+                                            memory on Bash. Without `claude plugin`, these go in
+                                            settings.json and the skill is /hx-work
 ~/.config/hx/config.toml                    the router's settings (a starter, only if none exists)
 ~/.config/herdr/config.toml                 three keys changed so herdr shows the needs-you list,
                                             with a config.toml.bak-hx-* backup beside it (skip
