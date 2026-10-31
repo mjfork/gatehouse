@@ -82,6 +82,7 @@ logged() { grep -qF -- "$1" "$TEST_LOG"; }
 not_logged() { ! grep -qF -- "$1" "$TEST_LOG"; }
 at_pin() { [ "$(git -C "$SRC/$1" rev-parse HEAD)" = "$(pin_of "$1")" ]; }
 says() { grep -qF -- "$1" <<<"$out"; }
+not_says() { ! grep -qF -- "$1" <<<"$out"; }
 # a stand-in `trk`/`hx` on PATH whose --version --json reports <commit> (none given: null)
 fake_tool() {
   local commit=null
@@ -406,6 +407,31 @@ t_verify_checks_and_changes_nothing() {
   out=$("$T/gh/install.sh" --full --verify --no-hx --no-plugins 2>&1); code=$?
   check "verify trk only: passes" test "$code" = 0
   check "verify trk only: all passed" says "all checks passed"
+  teardown
+}
+
+t_verify_reads_hold_notices_from_hx() {
+  setup; fake_tool trk "$(pin_of trk)"
+  local hx_pin; hx_pin=$(pin_of hx)
+  hx_reports() {
+    printf '#!/bin/sh\necho %s\n' "'{\"version\": \"0.1.0\", \"commit\": \"$hx_pin\", \"claude\": $1}'" >"$HOME/.local/bin/hx"
+    chmod +x "$HOME/.local/bin/hx"
+  }
+  fake_tool hx "$hx_pin"
+  out=$("$T/gh/install.sh" --full --verify --no-plugins 2>&1)
+  check "hold notices: an older hx is not checked" says "hold notices: not checked"
+  hx_reports '{"plugin": true, "plugin_commit": "'"$hx_pin"'", "hold_notice": true, "skill": "/hx:hx-work"}'
+  out=$("$T/gh/install.sh" --full --verify --no-plugins 2>&1)
+  check "hold notices: passes and names the skill" says "sessions hear about holds when prompted (skill: /hx:hx-work)"
+  check "hold notices: a current plugin raises no warning" not_says "has moved"
+  hx_reports '{"plugin": true, "plugin_commit": "0000000", "hold_notice": true, "skill": "/hx:hx-work"}'
+  out=$("$T/gh/install.sh" --full --verify --no-plugins 2>&1)
+  check "hold notices: warns on a plugin copy from another commit" says "has moved since its installer last ran (plugin copy 0000000, hx ${hx_pin:0:7})"
+  hx_reports '{"plugin": false, "plugin_commit": null, "hold_notice": false, "skill": "/hx-work"}'
+  out=$("$T/gh/install.sh" --full --verify --no-hx --no-plugins 2>&1); code=$?
+  check "hold notices: --no-hx skips the check" test "$code" = 0
+  out=$("$T/gh/install.sh" --full --verify --no-plugins 2>&1)
+  check "hold notices: fails without the hook" says "no hold-notice hook"
   teardown
 }
 

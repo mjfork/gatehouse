@@ -539,6 +539,25 @@ verify() {
       if systemctl --user is-active --quiet hx 2>/dev/null; then check 0 "the hx watcher is running (systemd --user hx)"
       else check 1 "the hx watcher is running (systemd --user hx)"; fi
     fi
+    # hx reports what Claude Code runs right now: its plugin or the settings.json hooks.
+    # An hx too old to say is "not checked", not a failure.
+    hx_claude=$(hx --version --json 2>/dev/null | python3 -I -c 'import json, sys
+try:
+    d = json.load(sys.stdin); c = d["claude"]
+except Exception:
+    sys.exit(0)
+print("yes" if c.get("hold_notice") else "no", c.get("skill") or "?",
+      (c.get("plugin_commit") or "")[:7] + ":" + (d.get("commit") or "")[:7]
+      if c.get("plugin") and c.get("plugin_commit") and c.get("plugin_commit") != d.get("commit") else "ok")' 2>/dev/null || true)
+    if [ -z "$hx_claude" ]; then info "hold notices: not checked (this hx doesn't report them)"
+    else
+      read -r notice skill plugin_state <<<"$hx_claude"
+      if [ "$notice" = yes ]; then check 0 "sessions hear about holds when prompted (skill: $skill)"
+      else check 1 "sessions hear about holds when prompted" "no hold-notice hook; rerun the installer"; fi
+      if [ "$plugin_state" != ok ]; then
+        warn "the hx clone has moved since its installer last ran (plugin copy ${plugin_state%%:*}, hx ${plugin_state#*:}); rerun this installer"
+      fi
+    fi
   fi
   if [ "$PLUGINS_ON" = 1 ]; then
     if command -v claude >/dev/null 2>&1; then
