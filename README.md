@@ -303,18 +303,29 @@ Running a fleet is cheap only if every session is.
 
 ## Design philosophy
 
-1. **Start small, add on.** The plugins are useful on day one with the sessions and skills you
-   already have. The tracker adds rigor when you want it, not before.
-2. **Your skills, not ours.** gatehouse decides how work runs in parallel and how questions reach
-   you. Your skill stack still does the work.
-3. **Interrupt the person, never the typing.** Questions reach you, and answers reach agents.
-   Nothing is typed into a pane you're using.
-4. **Spend tokens on work, not on watching.** The cheapest model per job, early compaction, a warm
-   cache and no model in the plumbing.
-5. **Evidence over trust.** At level 2, an agent saying it's finished is a claim; a passing test
-   tied to a commit is evidence. The gates read the evidence.
-6. **One set, tested together.** The tools are pinned to commits that passed together, and you
-   upgrade them as a set.
+1. **Human attention is the scarcest resource. Spend it only on decisions only a human can
+   make.** Whatever an agent can settle from the spec, the code or the evidence, it settles: a
+   worker asks the orchestrator, the orchestrator reads the spec, and only what's left reaches
+   you, ready to answer cold. An ask an agent could have answered is a bug. Interrupting someone
+   is the worst way to spend their attention, so nothing types into a pane while you're using it.
+2. **Give agents a way to verify their work.** "Done" is a check that can fail, run by someone
+   other than the author, tied to exactly what shipped. The gates read the evidence, a subagent
+   can't review its parent, and the tools are pinned to commits that passed together.
+3. **Waste is a defect.** Tokens, waits and wake-ups all count, and each has a number: the
+   cheapest model that passes first time, workers cleared between tickets, timers that respect
+   the cache, and no model in the plumbing.
+4. **Small parts, written contracts.** trk holds the state and calls no one, hx routes and holds
+   nothing, and the plugins read only herdr and their own files. They meet through a change feed
+   and schemas that are written down and checked.
+5. **Fit under how people already work.** Your skill stack, your prompts and your habits stay.
+   gatehouse adds the layer that's missing: how work runs in parallel and how questions reach you.
+6. **Value at every step.** The plugins are useful on day one. The tracker comes when its rigor
+   pays for itself, not before.
+7. **Write for the reader who wasn't there.** Asks, handoffs and docs stand alone, because the
+   person or agent who reads them later wasn't in the room.
+8. **What running it teaches goes back into the product.** Lessons from running the fleet become
+   defaults, like the trk permission question and "keep RED small", so nobody else has to learn
+   them the hard way.
 
 ## How it compares
 
